@@ -6,8 +6,13 @@
 #   - it is a patch or minor update (majors are planned upgrades the founder approves);
 #   - the repository's tests pass on it;
 #   - Claude's verdict is "approve".
+# The approve job then turns on auto-merge (squash, decision 48): GitHub merges once every required
+# check of the ruleset passes. It needs contents: write, which the caller grants, and the repository's
+# allow_auto_merge (github-config). The merge uses this workflow's token, so it starts no push
+# workflow (no deploy); production stays the founder's manual run.
 # Anything else gets Claude's comments and waits for the founder. Code-owned paths (.github/,
-# terraform/, everything in github-config and .github) still need the founder's approval.
+# terraform/, everything in github-config and .github) still need the founder's approval; with
+# auto-merge on, such a pull request merges once the founder approves it.
 # Pinned versions: actions/checkout v7.0.1, actions/setup-node v7.1.0,
 # dependabot/fetch-metadata v3.1.0, anthropics/claude-code-action v1.0.257.
 name: claude-review
@@ -119,6 +124,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: write # gh pr merge --auto
       pull-requests: write
     steps:
       - env:
@@ -127,3 +133,5 @@ jobs:
         run: |
           gh pr review "$PR" --repo "$GITHUB_REPOSITORY" --approve \
             --body "Automatic approval: Dependabot ${{ needs.review.outputs.update_type }} update, dependency files only, tests pass, Claude found no Blocker or Major issue."
+          # Decision 48: merge once the required checks pass (squash, the only method allowed).
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash
